@@ -9,16 +9,18 @@ on:
         default: "v0.1.0"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   ui-test:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     env:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ github.event.inputs.tag }}
     steps:
+      - uses: actions/checkout@v4
+
       - name: Download release zip
         shell: pwsh
         run: |
@@ -26,13 +28,25 @@ jobs:
           Expand-Archive -Path release/WinUIExpand-win-x64.zip -DestinationPath release/app -Force
           Get-ChildItem release/app -Recurse -Filter *.exe | ForEach-Object { $_.FullName }
 
-      - name: Launch apps, verify windows, screenshot
+      - name: Screenshot tour on the Windows VM
         shell: pwsh
         run: |
           Add-Type -AssemblyName System.Windows.Forms
           Add-Type -AssemblyName System.Drawing
+          Add-Type -AssemblyName UIAutomationClient
+          Add-Type -AssemblyName UIAutomationTypes
+          Add-Type @"
+          using System;
+          using System.Runtime.InteropServices;
+          public static class Win32 {
+            [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+            [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+            [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+            [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
+          }
+          "@
           New-Item -ItemType Directory -Force -Path artifacts/ui-test | Out-Null
-          $results = @()
+          $script:shots = @()
 
           function Save-Screenshot([string]$Name) {
             $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
@@ -41,7 +55,6 @@ jobs:
             $graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
             $path = "artifacts/ui-test/$Name.png"
             $bitmap.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
-            # Sample pixels to prove the shot is not a blank/black frame.
             $colors = @{}
             for ($x = 0; $x -lt $bounds.Width; $x += 32) {
               for ($y = 0; $y -lt $bounds.Height; $y += 32) {
@@ -52,49 +65,142 @@ jobs:
             $size = (Get-Item $path).Length
             Write-Host "Screenshot $path : $($bounds.Width)x$($bounds.Height), $size bytes, $($colors.Count) sampled colors"
             if ($colors.Count -lt 8) { throw "Screenshot $Name looks blank ($($colors.Count) sampled colors)" }
+            $script:shots += $Name
           }
 
-          function Test-App([string]$ExeName, [string]$ShotName, [string]$ExpectedTitle) {
+          function Start-App([string]$ExeName, [string]$ExpectedTitle) {
             $exe = Get-ChildItem release/app -Recurse -Filter $ExeName | Select-Object -First 1
             if (-not $exe) { throw "$ExeName not found in release zip" }
             Write-Host "Launching $($exe.FullName)"
             $proc = Start-Process -FilePath $exe.FullName -WorkingDirectory $exe.DirectoryName -PassThru
             $deadline = (Get-Date).AddSeconds(60)
-            $title = ""
             while ((Get-Date) -lt $deadline) {
               Start-Sleep -Seconds 2
               $proc.Refresh()
               if ($proc.HasExited) { throw "$ExeName exited early with code $($proc.ExitCode)" }
-              $title = $proc.MainWindowTitle
-              if ($title) { break }
+              if ($proc.MainWindowTitle) { break }
             }
-            # Let the first frame render fully before the screenshot.
-            Start-Sleep -Seconds 5
-            $proc.Refresh()
-            if ($proc.HasExited) { throw "$ExeName exited before screenshot with code $($proc.ExitCode)" }
-            $title = $proc.MainWindowTitle
-            Write-Host "$ExeName is running (PID $($proc.Id)), window title: '$title'"
-            if ($title -ne $ExpectedTitle) { throw "Expected window title '$ExpectedTitle', got '$title'" }
-            Save-Screenshot $ShotName
-            $script:results += "- $ExeName : running, window title '$title', screenshot $ShotName.png"
-            $proc.CloseMainWindow() | Out-Null
-            if (-not $proc.WaitForExit(10000)) { $proc.Kill() }
+            if ($proc.MainWindowTitle -ne $ExpectedTitle) {
+              throw "Expected window title '$ExpectedTitle', got '$($proc.MainWindowTitle)'"
+            }
+            [Win32]::ShowWindow($proc.MainWindowHandle, 3) | Out-Null  # SW_MAXIMIZE
+            [Win32]::SetForegroundWindow($proc.MainWindowHandle) | Out-Null
+            Start-Sleep -Seconds 3
+            Write-Host "$ExeName is running (PID $($proc.Id)), window title: '$($proc.MainWindowTitle)'"
+            return $proc
+          }
+
+          function Stop-App($Proc) {
+            if ($Proc -and -not $Proc.HasExited) {
+              $Proc.CloseMainWindow() | Out-Null
+              if (-not $Proc.WaitForExit(10000)) { $Proc.Kill() }
+            }
             Start-Sleep -Seconds 2
           }
 
-          Test-App "WinUIExpand.Settings.exe" "settings" "WinUI Expand Settings"
-          Test-App "WinUIExpand.Installer.exe" "installer" "WinUI Expand Installer"
+          function Find-Element($Proc, [string]$Name, [int]$TimeoutSec = 20) {
+            $root = [System.Windows.Automation.AutomationElement]::FromHandle($Proc.MainWindowHandle)
+            $cond = New-Object System.Windows.Automation.PropertyCondition(
+              [System.Windows.Automation.AutomationElement]::NameProperty, $Name)
+            $deadline = (Get-Date).AddSeconds($TimeoutSec)
+            while ((Get-Date) -lt $deadline) {
+              $el = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $cond)
+              if ($el) { return $el }
+              Start-Sleep -Milliseconds 500
+            }
+            return $null
+          }
 
-          $summary = @(
-            "## UI test on Windows VM ($env:TAG)",
-            "",
-            "Downloaded the published release zip, launched both apps on a windows-latest VM, verified each window title, and captured screenshots (see the ui-test-screenshots artifact).",
-            ""
-          ) + $results
-          $summary -join "`n" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8
-          $summary -join "`n" | Write-Host
+          function Invoke-Element($El, [string]$What) {
+            if (-not $El) { throw "Element not found: $What" }
+            $pattern = $null
+            if ($El.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) {
+              $pattern.Invoke(); Write-Host "Invoked: $What"; return
+            }
+            if ($El.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$pattern)) {
+              $pattern.Select(); Write-Host "Selected: $What"; return
+            }
+            $rect = $El.Current.BoundingRectangle
+            $cx = [int]($rect.X + $rect.Width / 2); $cy = [int]($rect.Y + $rect.Height / 2)
+            [Win32]::SetCursorPos($cx, $cy) | Out-Null
+            Start-Sleep -Milliseconds 300
+            [Win32]::mouse_event(0x0002, 0, 0, 0, [UIntPtr]::Zero)  # left down
+            [Win32]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero)  # left up
+            Write-Host "Clicked at ${cx},${cy}: $What"
+          }
 
-      - name: Upload screenshots
+          function Click-ByName($Proc, [string]$Name) {
+            Invoke-Element (Find-Element $Proc $Name) $Name
+            Start-Sleep -Seconds 3
+          }
+
+          # ---------- Settings tour ----------
+          $settings = Start-App "WinUIExpand.Settings.exe" "WinUI Expand Settings"
+          try {
+            Start-Sleep -Seconds 8  # startup scan
+            Save-Screenshot "01-settings-dashboard"
+            try { Click-ByName $settings "Scan installed apps"; Start-Sleep -Seconds 10 } catch { Write-Host "WARN scan click: $_" }
+            Save-Screenshot "02-settings-after-scan"
+            Click-ByName $settings "Your apps"
+            Save-Screenshot "03-settings-your-apps"
+            Click-ByName $settings "Expand"
+            Save-Screenshot "04-settings-expand-preferences"
+            try { Click-ByName $settings "Save preferences" } catch { Write-Host "WARN save click: $_" }
+            Save-Screenshot "05-settings-saved"
+            Click-ByName $settings "About"
+            Save-Screenshot "06-settings-about"
+          } finally { Stop-App $settings }
+
+          # ---------- Installer tour (real install on the VM) ----------
+          $installer = Start-App "WinUIExpand.Installer.exe" "WinUI Expand Installer"
+          try {
+            Save-Screenshot "07-installer"
+            # Uncheck "launch when finished" so the done state stays in front.
+            try {
+              $launchBox = Find-Element $installer "Launch WinUI Expand Settings when finished"
+              $toggle = $null
+              if ($launchBox -and $launchBox.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$toggle)) {
+                if ($toggle.Current.ToggleState -eq [System.Windows.Automation.ToggleState]::On) { $toggle.Toggle() }
+                Write-Host "Launch-after-install unchecked"
+              }
+            } catch { Write-Host "WARN launch checkbox: $_" }
+            Click-ByName $installer "Install"
+            $deadline = (Get-Date).AddSeconds(180)
+            $done = $false
+            while ((Get-Date) -lt $deadline) {
+              if (Find-Element $installer "WinUI Expand is installed" 2) { $done = $true; break }
+              if (Find-Element $installer "Installation failed" 2) { throw "Installer reported failure" }
+              Start-Sleep -Seconds 3
+            }
+            if (-not $done) { throw "Installer did not finish within 180s" }
+            Start-Sleep -Seconds 2
+            Save-Screenshot "08-installer-installed"
+            $installedExe = Join-Path $env:LOCALAPPDATA "Programs\WinUIExpand\Settings\WinUIExpand.Settings.exe"
+            if (-not (Test-Path $installedExe)) { throw "Installed Settings exe missing: $installedExe" }
+            Write-Host "Verified installed file: $installedExe"
+          } finally { Stop-App $installer }
+
+          $lines = @("## Screenshot tour on Windows VM ($env:TAG)", "") +
+            ($script:shots | ForEach-Object { "- $_.png" })
+          $lines -join "`n" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8
+          $lines -join "`n" | Write-Host
+
+      - name: Publish screenshots to docs/screenshots
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path docs/screenshots | Out-Null
+          Copy-Item artifacts/ui-test/*.png docs/screenshots/ -Force
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/screenshots
+          if (git status --porcelain docs/screenshots) {
+            git commit -m "Add Windows VM screenshots ($env:TAG)"
+            git push
+          } else {
+            Write-Host "Screenshots unchanged"
+          }
+
+      - name: Upload screenshots artifact
         if: always()
         uses: actions/upload-artifact@v4
         with:
