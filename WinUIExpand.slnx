@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/WinUIExpand.Core/WinUIExpand.Core.csproj" />
+    <Project Path="src/WinUIExpand.Islands/WinUIExpand.Islands.csproj" />
+    <Project Path="src/WinUIExpand.Settings/WinUIExpand.Settings.csproj" />
+    <Project Path="src/WinUIExpand.Installer/WinUIExpand.Installer.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/WinUIExpand.Core.SmokeTests/WinUIExpand.Core.SmokeTests.csproj" />
+  </Folder>
+</Solution>
