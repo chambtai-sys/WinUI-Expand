@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>WinUIExpand.Core</RootNamespace>
+    <Description>App inventory, UI-technology classification and WinUI migration planning for WinUI Expand.</Description>
+  </PropertyGroup>
+</Project>
