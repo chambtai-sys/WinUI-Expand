@@ -5,7 +5,7 @@ using Microsoft.UI.Xaml.Media;
 using Windows.Graphics;
 using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
-using Microsoft.Win32;
+using Win32Registry = Microsoft.Win32.Registry;
 
 namespace WinUIExpand.Devices;
 
@@ -51,7 +51,7 @@ public sealed partial class MainWindow : Window
         SubText.Text = $"{Environment.MachineName} · {Environment.ProcessorCount} logical processors · {RuntimeInformation.OSArchitecture}";
         try
         {
-            using var cpu = Registry.LocalMachine.OpenSubKey(
+            using var cpu = Win32Registry.LocalMachine.OpenSubKey(
                 @"HARDWARE\DESCRIPTION\System\CentralProcessor\0");
             Add(cpu?.GetValue("ProcessorNameString")?.ToString()?.Trim() ?? "Processor",
                 "Processors · Working properly", "OK", "\uE950");
@@ -59,7 +59,7 @@ public sealed partial class MainWindow : Window
         catch { Add("Processor", "Processors", "OK", "\uE950"); }
         try
         {
-            using var display = Registry.LocalMachine.OpenSubKey(
+            using var display = Win32Registry.LocalMachine.OpenSubKey(
                 @"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}");
             if (display is not null)
             {

@@ -3,7 +3,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.Graphics;
-using Microsoft.Win32;
+using Win32Registry = Microsoft.Win32.Registry;
 
 namespace WinUIExpand.Registry;
 
@@ -47,11 +47,11 @@ public sealed partial class MainWindow : Window
         _rows.Clear();
         var (root, label) = tag switch
         {
-            "hkcr" => (Registry.ClassesRoot, "HKEY_CLASSES_ROOT"),
-            "hklm" => (Registry.LocalMachine, "HKEY_LOCAL_MACHINE"),
-            "hku" => (Registry.Users, "HKEY_USERS"),
-            "hkcc" => (Registry.CurrentConfig, "HKEY_CURRENT_CONFIG"),
-            _ => (Registry.CurrentUser, "HKEY_CURRENT_USER")
+            "hkcr" => (Win32Registry.ClassesRoot, "HKEY_CLASSES_ROOT"),
+            "hklm" => (Win32Registry.LocalMachine, "HKEY_LOCAL_MACHINE"),
+            "hku" => (Win32Registry.Users, "HKEY_USERS"),
+            "hkcc" => (Win32Registry.CurrentConfig, "HKEY_CURRENT_CONFIG"),
+            _ => (Win32Registry.CurrentUser, "HKEY_CURRENT_USER")
         };
         HeadingText.Text = label;
         var subPath = tag == "hkcu" ? @"Software\Microsoft\Windows" : "";
