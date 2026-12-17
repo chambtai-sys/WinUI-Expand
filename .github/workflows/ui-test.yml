@@ -20,6 +20,9 @@ jobs:
       TAG: ${{ github.event.inputs.tag }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
 
       - name: Download release zip
         shell: pwsh
@@ -184,6 +187,10 @@ jobs:
             ($script:shots | ForEach-Object { "- $_.png" })
           $lines -join "`n" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8
           $lines -join "`n" | Write-Host
+
+      - name: Screenshot real WinUI classic apps
+        shell: pwsh
+        run: ./scripts/screenshot-real-apps.ps1
 
       - name: Publish screenshots to docs/screenshots
         shell: pwsh
