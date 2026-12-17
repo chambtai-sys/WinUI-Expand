@@ -4,6 +4,10 @@
     <Project Path="src/WinUIExpand.Islands/WinUIExpand.Islands.csproj" />
     <Project Path="src/WinUIExpand.Settings/WinUIExpand.Settings.csproj" />
     <Project Path="src/WinUIExpand.Installer/WinUIExpand.Installer.csproj" />
+    <Project Path="src/WinUIExpand.Explorer/WinUIExpand.Explorer.csproj" />
+    <Project Path="src/WinUIExpand.ControlPanel/WinUIExpand.ControlPanel.csproj" />
+    <Project Path="src/WinUIExpand.Registry/WinUIExpand.Registry.csproj" />
+    <Project Path="src/WinUIExpand.Devices/WinUIExpand.Devices.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/WinUIExpand.Core.SmokeTests/WinUIExpand.Core.SmokeTests.csproj" />
