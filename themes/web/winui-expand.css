@@ -1,0 +1,59 @@
+/* WinUI Expand — Fluent/WinUI design tokens for web & Electron apps.
+   Drop this into an existing app to make it feel like WinUI today,
+   while native surfaces migrate to WinUI 3. */
+:root {
+  --wex-accent: #0067c0;
+  --wex-accent-hover: #1975c5;
+  --wex-accent-pressed: #005ba1;
+  --wex-bg: #f3f3f3;
+  --wex-surface: #ffffff;
+  --wex-surface-alt: #f9f9f9;
+  --wex-text: #1b1b1b;
+  --wex-text-secondary: rgba(0, 0, 0, 0.61);
+  --wex-stroke: rgba(0, 0, 0, 0.09);
+  --wex-radius: 8px;
+  --wex-radius-control: 4px;
+  --wex-font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --wex-shadow: 0 8px 16px rgba(0, 0, 0, 0.14);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --wex-accent: #4cc2ff;
+    --wex-accent-hover: #47b1e8;
+    --wex-accent-pressed: #42a5d6;
+    --wex-bg: #202020;
+    --wex-surface: #2c2c2c;
+    --wex-surface-alt: #272727;
+    --wex-text: #ffffff;
+    --wex-text-secondary: rgba(255, 255, 255, 0.7);
+    --wex-stroke: rgba(255, 255, 255, 0.09);
+    --wex-shadow: 0 8px 16px rgba(0, 0, 0, 0.37);
+  }
+}
+.wex-app { background: var(--wex-bg); color: var(--wex-text); font-family: var(--wex-font); }
+.wex-card {
+  background: var(--wex-surface); border: 1px solid var(--wex-stroke);
+  border-radius: var(--wex-radius); padding: 18px;
+}
+.wex-button {
+  font: inherit; border: 1px solid var(--wex-stroke); border-radius: var(--wex-radius-control);
+  background: var(--wex-surface-alt); color: var(--wex-text); padding: 6px 14px; cursor: pointer;
+}
+.wex-button:hover { filter: brightness(1.04); }
+.wex-button:active { filter: brightness(0.96); }
+.wex-button-accent { background: var(--wex-accent); border-color: transparent; color: #fff; }
+.wex-button-accent:hover { background: var(--wex-accent-hover); }
+.wex-button-accent:active { background: var(--wex-accent-pressed); }
+@media (prefers-color-scheme: dark) { .wex-button-accent { color: #000; } }
+.wex-input {
+  font: inherit; background: var(--wex-surface); color: var(--wex-text);
+  border: 1px solid var(--wex-stroke); border-bottom: 2px solid var(--wex-stroke);
+  border-radius: var(--wex-radius-control); padding: 6px 10px;
+}
+.wex-input:focus { outline: none; border-bottom-color: var(--wex-accent); }
+.wex-toggle { appearance: none; width: 40px; height: 20px; border-radius: 10px;
+  border: 1px solid var(--wex-text-secondary); position: relative; cursor: pointer; background: transparent; }
+.wex-toggle::after { content: ""; position: absolute; top: 3px; left: 4px; width: 12px; height: 12px;
+  border-radius: 50%; background: var(--wex-text-secondary); transition: left .15s ease, background .15s ease; }
+.wex-toggle:checked { background: var(--wex-accent); border-color: var(--wex-accent); }
+.wex-toggle:checked::after { left: 22px; background: #fff; }
