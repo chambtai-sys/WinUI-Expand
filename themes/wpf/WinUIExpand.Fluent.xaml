@@ -1,0 +1,29 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- WinUI Expand Fluent tokens for WPF.
+         Merge into App.xaml resources to make a WPF app feel like WinUI
+         while its screens migrate to XAML Islands / WinUI 3. -->
+    <SolidColorBrush x:Key="WexAccentBrush" Color="#0067C0" />
+    <SolidColorBrush x:Key="WexBackgroundBrush" Color="#F3F3F3" />
+    <SolidColorBrush x:Key="WexSurfaceBrush" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="WexTextBrush" Color="#1B1B1B" />
+    <SolidColorBrush x:Key="WexStrokeBrush" Color="#17000000" />
+    <CornerRadius x:Key="WexCardRadius">8</CornerRadius>
+    <CornerRadius x:Key="WexControlRadius">4</CornerRadius>
+    <FontFamily x:Key="WexFontFamily">Segoe UI Variable Text, Segoe UI</FontFamily>
+
+    <Style x:Key="WexCardBorder" TargetType="Border">
+        <Setter Property="Background" Value="{StaticResource WexSurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource WexStrokeBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="{StaticResource WexCardRadius}" />
+        <Setter Property="Padding" Value="18" />
+    </Style>
+    <Style x:Key="WexAccentButton" TargetType="Button">
+        <Setter Property="Background" Value="{StaticResource WexAccentBrush}" />
+        <Setter Property="Foreground" Value="White" />
+        <Setter Property="FontFamily" Value="{StaticResource WexFontFamily}" />
+        <Setter Property="Padding" Value="14,6" />
+        <Setter Property="BorderThickness" Value="0" />
+    </Style>
+</ResourceDictionary>
