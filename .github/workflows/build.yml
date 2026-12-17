@@ -1,0 +1,31 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Smoke tests (Core)
+        run: dotnet run --project tests/WinUIExpand.Core.SmokeTests -c Release
+      - name: Build Islands library
+        run: dotnet build src/WinUIExpand.Islands/WinUIExpand.Islands.csproj -c Release -p:Platform=x64
+      - name: Publish Settings (win-x64)
+        run: dotnet publish src/WinUIExpand.Settings/WinUIExpand.Settings.csproj -c Release -r win-x64 --self-contained true -p:Platform=x64 -o artifacts/publish/WinUIExpand.Settings
+      - name: Publish Installer (win-x64)
+        run: dotnet publish src/WinUIExpand.Installer/WinUIExpand.Installer.csproj -c Release -r win-x64 --self-contained true -p:Platform=x64 -o artifacts/publish/WinUIExpand.Installer
+      - name: Package zip
+        shell: pwsh
+        run: Compress-Archive -Path artifacts/publish/* -DestinationPath artifacts/WinUIExpand-win-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WinUIExpand-win-x64
+          path: artifacts/WinUIExpand-win-x64.zip
