@@ -1,0 +1,52 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to release (for example v0.1.0)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runtime: win-x64
+            platform: x64
+          - runtime: win-arm64
+            platform: ARM64
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Smoke tests (Core)
+        run: dotnet run --project tests/WinUIExpand.Core.SmokeTests -c Release
+      - name: Publish Settings
+        run: dotnet publish src/WinUIExpand.Settings/WinUIExpand.Settings.csproj -c Release -r ${{ matrix.runtime }} --self-contained true -p:Platform=${{ matrix.platform }} -o artifacts/publish/WinUIExpand.Settings
+      - name: Publish Installer
+        run: dotnet publish src/WinUIExpand.Installer/WinUIExpand.Installer.csproj -c Release -r ${{ matrix.runtime }} --self-contained true -p:Platform=${{ matrix.platform }} -o artifacts/publish/WinUIExpand.Installer
+      - name: Package zip
+        shell: pwsh
+        run: Compress-Archive -Path artifacts/publish/* -DestinationPath artifacts/WinUIExpand-${{ matrix.runtime }}.zip
+      - name: Publish GitHub release asset
+        shell: pwsh
+        run: |
+          $asset = "artifacts/WinUIExpand-${{ matrix.runtime }}.zip"
+          gh release view $env:TAG 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $env:TAG $asset --clobber
+          } else {
+            gh release create $env:TAG $asset --title "WinUI Expand $env:TAG" --generate-notes
+          }
