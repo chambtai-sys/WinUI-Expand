@@ -1,0 +1,13 @@
+<Project>
+  <PropertyGroup>
+    <Version>0.1.0</Version>
+    <Authors>Perseu and WinUI Expand contributors</Authors>
+    <Company>WinUI Expand</Company>
+    <Product>WinUI Expand</Product>
+    <Copyright>Copyright (c) 2026 Perseu</Copyright>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <WindowsAppSdkVersion>2.7.2</WindowsAppSdkVersion>
+  </PropertyGroup>
+</Project>
