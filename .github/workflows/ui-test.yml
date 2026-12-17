@@ -1,0 +1,103 @@
+name: UI Test (Windows VM)
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to test (for example v0.1.0)"
+        required: true
+        default: "v0.1.0"
+
+permissions:
+  contents: read
+
+jobs:
+  ui-test:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.event.inputs.tag }}
+    steps:
+      - name: Download release zip
+        shell: pwsh
+        run: |
+          gh release download $env:TAG --repo $env:GITHUB_REPOSITORY --pattern "WinUIExpand-win-x64.zip" --dir release
+          Expand-Archive -Path release/WinUIExpand-win-x64.zip -DestinationPath release/app -Force
+          Get-ChildItem release/app -Recurse -Filter *.exe | ForEach-Object { $_.FullName }
+
+      - name: Launch apps, verify windows, screenshot
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms
+          Add-Type -AssemblyName System.Drawing
+          New-Item -ItemType Directory -Force -Path artifacts/ui-test | Out-Null
+          $results = @()
+
+          function Save-Screenshot([string]$Name) {
+            $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bitmap = New-Object System.Drawing.Bitmap($bounds.Width, $bounds.Height)
+            $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+            $graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+            $path = "artifacts/ui-test/$Name.png"
+            $bitmap.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
+            # Sample pixels to prove the shot is not a blank/black frame.
+            $colors = @{}
+            for ($x = 0; $x -lt $bounds.Width; $x += 32) {
+              for ($y = 0; $y -lt $bounds.Height; $y += 32) {
+                $colors[$bitmap.GetPixel($x, $y).ToArgb()] = $true
+              }
+            }
+            $graphics.Dispose(); $bitmap.Dispose()
+            $size = (Get-Item $path).Length
+            Write-Host "Screenshot $path : $($bounds.Width)x$($bounds.Height), $size bytes, $($colors.Count) sampled colors"
+            if ($colors.Count -lt 8) { throw "Screenshot $Name looks blank ($($colors.Count) sampled colors)" }
+          }
+
+          function Test-App([string]$ExeName, [string]$ShotName, [string]$ExpectedTitle) {
+            $exe = Get-ChildItem release/app -Recurse -Filter $ExeName | Select-Object -First 1
+            if (-not $exe) { throw "$ExeName not found in release zip" }
+            Write-Host "Launching $($exe.FullName)"
+            $proc = Start-Process -FilePath $exe.FullName -WorkingDirectory $exe.DirectoryName -PassThru
+            $deadline = (Get-Date).AddSeconds(60)
+            $title = ""
+            while ((Get-Date) -lt $deadline) {
+              Start-Sleep -Seconds 2
+              $proc.Refresh()
+              if ($proc.HasExited) { throw "$ExeName exited early with code $($proc.ExitCode)" }
+              $title = $proc.MainWindowTitle
+              if ($title) { break }
+            }
+            # Let the first frame render fully before the screenshot.
+            Start-Sleep -Seconds 5
+            $proc.Refresh()
+            if ($proc.HasExited) { throw "$ExeName exited before screenshot with code $($proc.ExitCode)" }
+            $title = $proc.MainWindowTitle
+            Write-Host "$ExeName is running (PID $($proc.Id)), window title: '$title'"
+            if ($title -ne $ExpectedTitle) { throw "Expected window title '$ExpectedTitle', got '$title'" }
+            Save-Screenshot $ShotName
+            $script:results += "- $ExeName : running, window title '$title', screenshot $ShotName.png"
+            $proc.CloseMainWindow() | Out-Null
+            if (-not $proc.WaitForExit(10000)) { $proc.Kill() }
+            Start-Sleep -Seconds 2
+          }
+
+          Test-App "WinUIExpand.Settings.exe" "settings" "WinUI Expand Settings"
+          Test-App "WinUIExpand.Installer.exe" "installer" "WinUI Expand Installer"
+
+          $summary = @(
+            "## UI test on Windows VM ($env:TAG)",
+            "",
+            "Downloaded the published release zip, launched both apps on a windows-latest VM, verified each window title, and captured screenshots (see the ui-test-screenshots artifact).",
+            ""
+          ) + $results
+          $summary -join "`n" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8
+          $summary -join "`n" | Write-Host
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-test-screenshots
+          path: artifacts/ui-test
+          if-no-files-found: warn
