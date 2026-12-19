@@ -22,6 +22,12 @@ theme pack** for today, or a **WinUI companion app** when the core can't move.
 > people's binaries. It spreads WinUI the supported way — which is also the
 > way that survives updates.
 
+## Trailer
+
+[![Watch the trailer](docs/trailer-poster.jpg)](docs/trailer.mp4)
+
+*Click the poster to watch — 43 seconds — real VM screenshots included.*
+
 ## What's inside
 
 | Component | Description |
