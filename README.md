@@ -22,17 +22,11 @@ theme pack** for today, or a **WinUI companion app** when the core can't move.
 > people's binaries. It spreads WinUI the supported way — which is also the
 > way that survives updates.
 
-## Trailer
-
-[![Watch the trailer](docs/trailer-poster.jpg)](docs/trailer.mp4)
-
-*Click the poster to watch — 43 seconds — real VM screenshots included.*
-
 ## What's inside
 
 | Component | Description |
 | --- | --- |
-| **WinUI Expand Settings** | WinUI 3 dashboard: scan installed apps, see each app's detected UI technology, WinUI-readiness score and recommended path, export a Markdown report, and set theme/material preferences (Mica on Windows 11, Acrylic on Windows 10). |
+| **WinUI Expand Settings** | WinUI 3 dashboard: scan installed apps, see each app's detected UI technology, WinUI-readiness score and recommended path, then click **Expand** (per app, selected, or all eligible) to generate its real expansion kit — XAML Islands host, Fluent theme pack, or WinUI scaffold + plan — under `Documents\WinUIExpand\expansions`. Also exports a Markdown report and sets theme/material preferences (Mica on Windows 11, Acrylic on Windows 10). |
 | **WinUI Expand Installer** | WinUI 3 per-user installer. Checks your Windows build, installs from a local payload or the latest GitHub release, creates shortcuts, and needs no admin rights. |
 | **WinUIExpand.Core** | Pure-.NET classifier and migration planner: app inventory model, UI-technology detection (WinUI, UWP, WPF, WinForms, Win32, Electron, Qt, Flutter, Unity, Java), readiness scoring, report builder. |
 | **WinUIExpand.Islands** | Reusable WinUI controls (`ExpandCard`, `ExpandShell`) to host inside WPF, WinForms and Win32 apps with XAML Islands. |

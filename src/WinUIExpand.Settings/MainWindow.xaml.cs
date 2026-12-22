@@ -13,10 +13,13 @@ namespace WinUIExpand.Settings;
 
 public sealed class AppRow
 {
+    public required AppAssessment Assessment { get; init; }
     public required string Name { get; init; }
     public required string Details { get; init; }
     public required string Recommendation { get; init; }
     public required string Readiness { get; init; }
+    public bool IsEligible => ExpansionEngine.IsEligible(Assessment);
+    public string ExpandLabel => IsEligible ? $"Expand {Name}" : "Already WinUI ✓";
 }
 
 public sealed partial class MainWindow : Window
@@ -69,6 +72,9 @@ public sealed partial class MainWindow : Window
             TotalAppsText.Text = _assessments.Count.ToString();
             WinUiAppsText.Text = _assessments.Count(a => a.Technology == UiTechnology.WinUi3).ToString();
             IslandAppsText.Text = _assessments.Count(a => a.Path == ExpansionPath.XamlIslands).ToString();
+            var eligible = _assessments.Count(ExpansionEngine.IsEligible);
+            ExpandAllButton.Content = $"Expand all eligible apps ({eligible})";
+            ExpandAllButton.IsEnabled = eligible > 0;
         }
         finally
         {
@@ -132,6 +138,7 @@ public sealed partial class MainWindow : Window
         {
             _rows.Add(new AppRow
             {
+                Assessment = item,
                 Name = item.App.Name,
                 Details = $"{item.Technology} · {item.App.Publisher ?? "Unknown publisher"}" +
                           (string.IsNullOrWhiteSpace(item.App.Version) ? "" : $" · {item.App.Version}"),
@@ -140,6 +147,110 @@ public sealed partial class MainWindow : Window
             });
         }
     }
+
+
+    private static string ExpansionsRoot => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+        "WinUIExpand", "expansions");
+
+    private void AppsList_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
+        ExpandSelectedButton.IsEnabled = AppsList.SelectedItem is AppRow { IsEligible: true };
+
+    private async void ExpandRow_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as Button)?.Tag is AppAssessment assessment)
+            await ExpandAsync([assessment]);
+    }
+
+    private async void ExpandSelected_Click(object sender, RoutedEventArgs e)
+    {
+        if (AppsList.SelectedItem is AppRow row)
+            await ExpandAsync([row.Assessment]);
+    }
+
+    private async void ExpandAll_Click(object sender, RoutedEventArgs e)
+    {
+        if (_assessments.Count == 0) await ScanAsync();
+        await ExpandAsync(_assessments.Where(ExpansionEngine.IsEligible).ToList());
+    }
+
+    /// <summary>
+    /// The Expand action: generates each app's real expansion kit
+    /// (XAML Islands host, Fluent theme pack, or WinUI scaffold + plan)
+    /// under Documents\WinUIExpand\expansions and reports what was done.
+    /// Never patches the target app — closed binaries can't be converted.
+    /// </summary>
+    private async Task ExpandAsync(IReadOnlyList<AppAssessment> targets)
+    {
+        if (targets.Count == 0) return;
+        ExpandProgress.IsActive = true;
+        ExpandAllButton.IsEnabled = false;
+        ExpandSelectedButton.IsEnabled = false;
+        try
+        {
+            var results = await Task.Run(() =>
+                targets.Select(a => ExpansionEngine.Expand(a, ExpansionsRoot)).ToList());
+            await ShowExpansionResultAsync(results);
+        }
+        catch (Exception ex)
+        {
+            await ShowDialogAsync("Expansion failed", ex.Message);
+        }
+        finally
+        {
+            ExpandProgress.IsActive = false;
+            ExpandAllButton.IsEnabled = _assessments.Any(ExpansionEngine.IsEligible);
+            AppsList_SelectionChanged(this, null!);
+        }
+    }
+
+    private async Task ShowExpansionResultAsync(IReadOnlyList<ExpansionResult> results)
+    {
+        var body = new StackPanel { Spacing = 10 };
+        foreach (var r in results)
+        {
+            body.Children.Add(new TextBlock
+            {
+                Text = $"{r.AppName} — {r.Path}",
+                Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"]
+            });
+            body.Children.Add(new TextBlock { Text = r.Summary, TextWrapping = TextWrapping.Wrap });
+            body.Children.Add(new TextBlock
+            {
+                Text = "Generated: " + string.Join(", ", r.FilesWritten),
+                TextWrapping = TextWrapping.Wrap, Opacity = 0.75
+            });
+            body.Children.Add(new TextBlock
+            {
+                Text = "Next: " + string.Join(" ", r.NextSteps),
+                TextWrapping = TextWrapping.Wrap
+            });
+        }
+        var dialog = new ContentDialog
+        {
+            Title = results.Count == 1
+                ? $"Expanded {results[0].AppName}"
+                : $"Expanded {results.Count} apps",
+            Content = new ScrollViewer { Content = body, MaxHeight = 420 },
+            PrimaryButtonText = "Open expansions folder",
+            CloseButtonText = "Done",
+            XamlRoot = RootGrid.XamlRoot
+        };
+        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+        {
+            Directory.CreateDirectory(ExpansionsRoot);
+            await Windows.System.Launcher.LaunchFolderPathAsync(ExpansionsRoot);
+        }
+    }
+
+    private async Task ShowDialogAsync(string title, string message) =>
+        await new ContentDialog
+        {
+            Title = title,
+            Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap },
+            CloseButtonText = "OK",
+            XamlRoot = RootGrid.XamlRoot
+        }.ShowAsync();
 
     private async void Export_Click(object sender, RoutedEventArgs e)
     {

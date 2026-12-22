@@ -37,5 +37,18 @@ var report = ReportBuilder.BuildMarkdown([store, wpf, electron], 19045);
 Check("Report mentions Windows 10", report.Contains("Windows 10 (build 19045)"));
 Check("Report lists apps", report.Contains("Microsoft Store") && report.Contains("Legacy Suite"));
 
+
+// ExpansionEngine: the real Expand action.
+var tmp = Path.Combine(Path.GetTempPath(), "winui-expand-tests-" + Guid.NewGuid().ToString("N"));
+var wpfResult = ExpansionEngine.Expand(wpf, tmp);
+Check("Expand WPF writes islands kit", wpfResult.FilesWritten.Contains("islands/HostSnippet.cs")
+    && File.Exists(Path.Combine(wpfResult.OutputFolder, "expansion-plan.md")));
+var electronResult = ExpansionEngine.Expand(electron, tmp);
+Check("Expand Electron writes theme pack", electronResult.FilesWritten.Contains("theme/winui-expand.css"));
+Check("Already-WinUI is not eligible", !ExpansionEngine.IsEligible(store));
+Check("ExpandAll skips already-WinUI", ExpansionEngine.ExpandAll([store, wpf, electron], tmp).Count == 2);
+Check("Slugify handles spaces/symbols", ExpansionEngine.Slugify("My App! 2.0") == "my-app-2-0");
+Directory.Delete(tmp, recursive: true);
+
 Console.WriteLine(failures == 0 ? "All smoke tests passed." : $"{failures} smoke test(s) failed.");
 return failures == 0 ? 0 : 1;
